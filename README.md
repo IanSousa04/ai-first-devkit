@@ -1,139 +1,172 @@
 # ai-first-devkit
 
-Toolkit para o **Claude Code** que conduz correções e funcionalidades num repositório em etapas de **planejamento** e **execução**. Ele escolhe só as etapas que cada demanda precisa, guarda uma **memória por projeto fora do repositório** e gasta o mínimo de tokens.
+Kit para o **Claude Code** que conduz correções e funcionalidades em etapas de **planejamento** e **execução**, com aprovação sua entre elas.
 
-- Conversa com o desenvolvedor sempre em **pt-BR**.
-- Instala só na sua máquina (`~/.claude` e `~/.devkit`). No repositório do projeto, o devkit só cria a pasta temporária `_devkit-temp/` (visível, mas bloqueada para commit) e um hook `pre-commit` local em `.git/hooks`, que não é versionado.
-- As regras de segurança são aplicadas por hooks, sem depender de o modelo obedecer.
+- **Adaptativo:** monta só as etapas que cada demanda precisa. Um bug pequeno não passa por protótipo.
+- **Econômico em tokens:** guarda uma memória por projeto (fora do repositório) para não reler tudo a cada demanda.
+- **Seguro:** hooks impedem migrations, commit sem revisão, push sem aprovação, push --force e acesso a produção.
+- **Em pt-BR:** toda a conversa com você é em português.
+
+> Requisitos: Windows (PowerShell 5.1+), Git e Claude Code. O GitHub CLI (`gh`) é opcional, só para abrir o PR.
+
+---
 
 ## Instalação
 
-Requisitos: Windows com PowerShell 5.1+, git e Claude Code. Para a etapa de PR, também o `gh` autenticado.
+### Pelo agente (recomendado)
+
+No Claude Code, envie:
+
+```
+Instale o devkit: https://github.com/IanSousa04/ai-first-devkit
+```
+
+O agente segue o [INSTALL.md](INSTALL.md):
+1. confere os requisitos;
+2. baixa o kit para `~/.devkit/src/ai-first-devkit`;
+3. instala;
+4. verifica a instalação;
+5. mostra um passo a passo curto para começar.
+
+### Manual
 
 ```powershell
-git clone https://github.com/IanSousa04/ai-first-devkit.git
+git clone https://github.com/IanSousa04/ai-first-devkit.git "$HOME\.devkit\src\ai-first-devkit"
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\Dev\ai-first-devkit\install.ps1
+powershell -ExecutionPolicy Bypass -File "$HOME\.devkit\src\ai-first-devkit\install.ps1"
 ```
 
-O instalador:
-- copia a skill `/dev`, os agentes e os hooks para `~/.claude`;
-- acrescenta um bloco ao `~/.claude/CLAUDE.md` (regra de pt-BR);
-- registra os hooks no `~/.claude/settings.json`, preservando o que já existe e salvando um backup em `settings.json.devkit-bak`.
+### O que a instalação altera
 
-**Atualização:** antes de cada `/dev <demanda>`, o devkit consulta o GitHub (`git fetch` no clone de onde foi instalado). Se houver versão nova, mostra os commits e pergunta se você quer atualizar.
-- **sim:** `git pull --ff-only` no clone + `install.ps1`. Em seguida, rode o `/dev <demanda>` de novo para carregar a versão nova.
-- **não:** não pergunta de novo para essa mesma versão, só quando sair outra.
-- **Sem internet:** segue sem perguntar.
-- Comandos manuais: `devkit.ps1 update-check`, `update` e `update-skip`.
+Somente o seu `~/.claude`:
+- a skill `/dev`;
+- 2 agentes (`devkit-explorer` e `devkit-reviewer`);
+- os hooks em `hooks/devkit/`;
+- um bloco marcado no `CLAUDE.md`, com a regra de responder em pt-BR;
+- 4 hooks registrados no `settings.json`, preservando o que já existe e salvando um backup em `settings.json.devkit-bak`.
 
-Para atualizar à mão: `git pull` e rodar o `install.ps1` de novo. Para remover: `uninstall.ps1`, que mantém a memória em `~/.devkit`.
+**Nenhum projeto é alterado na instalação.**
 
-## Uso
+---
 
-Dentro de um repositório, no Claude Code:
+## Primeiros passos
+
+1. Abra uma **nova** sessão do Claude Code dentro do repositório do projeto.
+2. `/dev init`: cria a memória do projeto (stack, comandos, convenções, áreas do código e marcadores de produção). Revise o resumo e confirme.
+3. `/dev <demanda>`, por exemplo `/dev adicionar filtro por data no relatório de vendas`.
+4. Em cada etapa com aprovação, responda exatamente **`aprovado`** ou envie ajustes.
 
 | Comando | O que faz |
 |---|---|
-| `/dev init` | Cria a memória do projeto (`profile.md` + `map.md`) e pede sua revisão. Rode uma vez por projeto. |
-| `/dev <demanda>` | Classifica a demanda, monta a rota de etapas e para para você confirmar. |
-| `aprovado` | Aprova a etapa que está aguardando. Precisa ser **exatamente** essa palavra. |
-| `/dev continuar` | Retoma a demanda ativa, mesmo em outra sessão. |
-| `/dev status` | Mostra o projeto, a demanda ativa e a próxima etapa. |
+| `/dev init` | Cria ou atualiza a memória do projeto |
+| `/dev <demanda>` | Começa uma demanda |
+| `/dev continuar` | Retoma a demanda ativa, inclusive em outra sessão |
+| `/dev status` | Mostra a demanda ativa e a próxima etapa |
+| `/dev help` | Ajuda rápida no chat |
 
-### Rotas (o passo a passo muda conforme a demanda)
+---
+
+## Como funciona
+
+### Rotas: as etapas mudam conforme a demanda
 
 | Demanda | Etapas |
 |---|---|
 | Bug pequeno, sem banco | repro → implement → review → pr |
 | Bug médio/grande ou de causa incerta | refine → plan → implement → testes → review → pr |
-| Feature sem UI nova | requirements → plan → implement → testes → review → pr |
-| Feature com UI nova | refine → requirements → prototype → plan → implement → testes → review → pr |
+| Feature sem tela nova | requirements → plan → implement → testes → review → pr |
+| Feature com tela nova | refine → requirements → prototype → plan → implement → testes → review → pr |
 | Refatoração | plan → implement → test-run → review → pr |
 | Ajuste visual | (prototype) → implement → test-run → review → pr |
 
-"Testes" = test-plan → test-run → test-fix. Regras que valem em qualquer rota:
-- toca banco → migrations idempotentes com rollback e revisão das migrations;
-- área sensível → `/security-review`;
-- demanda grande → mantém refine e requirements.
+"Testes" = plano de testes → execução → correções. Regras que valem em qualquer rota:
+- **toca banco:** migrations idempotentes com rollback e revisão das migrations;
+- **área sensível** (auth, pagamento, dados pessoais): `/security-review`;
+- **demanda grande:** mantém refinamento e requisitos.
 
-### Planejamento x execução
+### Planejamento x execução (aplicado pelos hooks)
 
-Cada etapa declara `MODE: plan` ou `MODE: exec`, e o hook `guard` aplica:
-
-| Regra | plan | exec | sempre |
+| Regra | Planejamento | Execução | Sempre |
 |---|---|---|---|
-| Editar arquivos do repositório | bloqueado | permitido | |
-| git commit/push/merge/reset… | bloqueado | commit só após o gate `review`; push/PR só após o gate `pr` | |
+| Editar código do projeto | bloqueado | permitido | |
+| git commit / push / merge / reset… | bloqueado | commit só após aprovar a revisão; push e PR só após aprovar o PR | |
 | Rodar migrations | bloqueado | bloqueado (quem roda é você) | |
-| `git push --force` | | | bloqueado |
-| Comandos com `prod_markers` do perfil | | | bloqueado |
-| Editar `state.md` à mão ou forjar aprovação | | | bloqueado |
+| `push --force`, `--no-verify` | | | bloqueado |
+| Comandos com marcadores de produção do perfil | | | bloqueado |
 
-As aprovações são gravadas pelo hook `UserPromptSubmit` **somente** quando você digita `aprovado`. O agente não consegue se autoaprovar.
+**Aprovações:** só valem quando **você** digita `aprovado`. Um hook registra a aprovação; o agente não consegue se autoaprovar.
 
-## Pasta temporária da demanda (dentro do repositório)
+### Onde ficam os arquivos
 
-Cada `/dev <demanda>` cria `<repo>/_devkit-temp/<slug>/`. Tudo o que a demanda produz fica ali, fácil de abrir no editor: `idea.md`, `spec.md`, `plan.md`, `test-*.md`, `review.md`, `pr.md` e `prototype/`.
+**Documentos da demanda**, dentro do projeto, em `_devkit-temp/<demanda>/`: ideia, requisitos, plano, testes, revisão, texto do PR e protótipo.
+- É visível em qualquer editor e aparece no `git status` como `?? _devkit-temp/`.
+- **Nunca é commitada:** um hook `pre-commit` local (em `.git/hooks`, não versionado) recusa commits com ela, inclusive os seus. Se o projeto já tinha um `pre-commit`, ele continua rodando.
+- No fim da demanda, o `/dev` pergunta se pode apagá-la.
 
-- **Visível em qualquer ferramenta:** a pasta não é ignorada pelo git, então aparece no Explorer, no VS Code e no painel do app. No `git status` ela aparece como `?? _devkit-temp/`, o que é esperado.
-- **Nunca commitada:** um hook `pre-commit` local (em `.git/hooks`, não versionado) recusa qualquer commit que contenha a pasta, inclusive os que você faz à mão. Se o repositório já tinha um `pre-commit`, ele é preservado e continua rodando depois do do devkit. Repositórios com `core.hooksPath` (ex.: husky) não recebem o hook; nesse caso só o guard protege.
-- **Guard do agente:** bloqueia `git add -f`, `git add .`, `git add -A`, `--no-verify`, qualquer `git add` que cite `_devkit-temp` e alterações em `.git/hooks`.
-- **Temporária:** um `LEIA-ME.md` dentro dela explica tudo isso. No fim da demanda, o `/dev` pergunta se pode apagá-la (`DK clean`).
-- No modo plan, essa é a **única** pasta do repositório em que o agente pode escrever.
-
-## Memória por projeto (fora do repositório)
+**Memória do projeto**, fora do repositório:
 
 ```
-~/.devkit/projects/<nome>-<hash>/
-  profile.md     # stack, comandos, padrões, prod_markers (sem segredos) - injetado em toda sessão
-  map.md         # área -> arquivos-chave + base_commit
+~/.devkit/projects/<projeto>-<hash>/
+  profile.md     # stack, comandos, convenções, marcadores de produção (sem segredos)
+  map.md         # áreas do código -> arquivos-chave
   decisions.md   # decisões aprovadas
-  lessons.md     # correções suas, para não repetir erros
-  tasks/<slug>/state.md  # estado e aprovações (controle; fica fora do repo para não ser editado)
+  lessons.md     # suas correções, para o agente não repetir erros
+  tasks/<demanda>/state.md   # estado e aprovações
 ```
 
-- O `<hash>` vem do `git remote origin`, então dois clones do mesmo repositório usam a mesma memória.
-- O `map.md` guarda o commit em que foi gerado. No `/dev`, um script lista os arquivos alterados desde então, e só essas áreas são reexploradas.
-- A memória só é atualizada no fim de cada demanda. Assim o início do contexto fica estável e aproveita o cache de prompt.
+O `<hash>` vem do `git remote`, então clones diferentes do mesmo repositório usam a mesma memória. O mapa é atualizado só nas áreas que mudaram desde a última leitura.
 
-## Economia de tokens: o que foi adotado
+### Economia de tokens
 
 | Técnica | Status |
 |---|---|
-| Instruções internas em inglês telegráfico (o agente lê, você não) | adotada |
+| Instruções internas em inglês telegráfico (lidas pelo agente) | adotada |
 | Tudo o que você lê em pt-BR, com limite de linhas | adotada |
 | `chave: valor` e tabelas em vez de JSON | adotada |
 | Uma skill com etapas carregadas sob demanda | adotada |
-| Perfil estável injetado no início (cache) + mapa incremental | adotada |
+| Perfil estável injetado no início da sessão (aproveita o cache) + mapa incremental | adotada |
 | Exploração com subagente Haiku; revisão só do diff | adotada |
-| Remoção automática de stop-words | **rejeitada**: remove "não", "só", "sem" e inverte regras |
+| Remoção automática de stop-words | **rejeitada**: remove "não", "só" e "sem", invertendo regras |
 
-Para medir os textos do toolkit com o endpoint oficial de contagem de tokens:
+---
+
+## Atualização
+
+Antes de cada `/dev <demanda>`, o devkit consulta o GitHub. Se houver versão nova, mostra os commits e pergunta se você quer atualizar.
+- **sim:** baixa e reinstala. Rode o `/dev <demanda>` de novo para usar a versão nova.
+- **não:** não pergunta de novo pela mesma versão.
+- **Sem internet:** segue sem perguntar.
+
+Para atualizar à mão:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File $HOME\.claude\hooks\devkit\devkit.ps1 tokens $HOME\.claude\skills\dev\SKILL.md
+powershell -ExecutionPolicy Bypass -File "$HOME\.claude\hooks\devkit\devkit.ps1" update
 ```
 
-Precisa de credencial da API Anthropic (`ant auth login` ou `ANTHROPIC_API_KEY`), separada da assinatura do Claude.
-
-## Testes
+## Desinstalação
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\Dev\ai-first-devkit\tests\run-tests.ps1
+powershell -ExecutionPolicy Bypass -File "$HOME\.devkit\src\ai-first-devkit\uninstall.ps1"
 ```
 
-Os testes rodam o CLI, os hooks e o instalador em pastas temporárias, sem tocar no seu `~/.claude`.
+Remove o que foi instalado no `~/.claude` e mantém a memória dos projetos em `~/.devkit`. Para remover tudo, apague também a pasta `~/.devkit`.
 
 ## Limitações conhecidas
 
-- No modo plan, escritas feitas via shell (`echo > arquivo`) não são bloqueadas; só as ferramentas de edição.
-- Os padrões de migration cobrem as ferramentas mais comuns. Outras devem ser adicionadas em `migrate_markers` no `profile.md`.
-- Os scripts são PowerShell (Windows).
+- Os scripts são PowerShell, então o kit funciona só no Windows.
+- No planejamento, escritas feitas via shell (`echo > arquivo`) não são bloqueadas; só as ferramentas de edição.
+- Os padrões de migration cobrem as ferramentas mais comuns. Outras podem ser adicionadas em `migrate_markers` no `profile.md`.
+- Em projetos com `core.hooksPath` (ex.: husky), o hook `pre-commit` local não é instalado; só o guard do agente protege a pasta temporária.
 
-A análise que originou o toolkit está em [docs/analise.md](docs/analise.md).
+## Desenvolvimento
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tests\run-tests.ps1
+```
+
+Os testes rodam o CLI, os hooks, o instalador e a atualização em pastas temporárias, sem tocar no seu `~/.claude`. A análise que originou o kit está em [docs/analise.md](docs/analise.md).
 
 ## Licença
 

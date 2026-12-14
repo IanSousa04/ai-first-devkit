@@ -2,7 +2,7 @@
 name: dev
 description: devkit - adaptive plan/exec workflow for features and fixes in the current git repo. Invoked by the user as /dev.
 disable-model-invocation: true
-argument-hint: "<demanda> | continuar | init | status"
+argument-hint: "<demanda> | continuar | init | status | help"
 ---
 <!-- devkit -->
 # devkit router
@@ -20,6 +20,7 @@ Step files: `steps/<name>.md` in this skill's base dir. Read ONLY the step being
 - A hook block is final: explain it in pt-BR, ask. Never work around it.
 
 ## Dispatch (arg: $ARGUMENTS)
+0. arg `help` (or `ajuda`) → read help.md (same dir) and show it to the dev exactly as written. Run nothing else. Stop.
 1. Run `DK status`.
 2. `repo: none` → tell dev (pt-BR) to open a git repo. Stop.
 3. `profile: no` → run steps/init.md. If arg was a demand, continue with Triage after dev confirms profile.

@@ -134,6 +134,7 @@ Check 'installer keeps other settings and hooks' ($set.theme -eq 'auto' -and ($p
 Check 'installer is idempotent (one devkit entry per event)' ($pre.Count -eq 2 -and @($set.hooks.SessionStart).Count -eq 1 -and @($set.hooks.UserPromptSubmit).Count -eq 1 -and @($set.hooks.PostToolUse).Count -eq 1)
 Check 'hooks array stays an array' ($set.hooks.SessionStart[0].hooks[0].command -match 'session-start.ps1')
 $skill = [IO.File]::ReadAllText((Join-Path $ch 'skills\dev\SKILL.md'))
+Check 'help and steps copied' ((Test-Path (Join-Path $ch 'skills\dev\help.md')) -and (Test-Path (Join-Path $ch 'skills\dev\steps\plan.md')))
 Check 'skill path placeholder replaced' (-not $skill.Contains('{{DEVKIT}}') -and $skill.Contains('hooks/devkit/devkit.ps1'))
 $cm = [IO.File]::ReadAllText((Join-Path $ch 'CLAUDE.md'))
 Check 'CLAUDE.md block written once' (([regex]::Matches($cm, 'devkit:start')).Count -eq 1)
