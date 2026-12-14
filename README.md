@@ -78,26 +78,6 @@ Cada `/dev <demanda>` cria `<repo>/_devkit-temp/<slug>/`. Tudo o que a demanda p
 - **Temporária:** um `LEIA-ME.md` dentro dela explica tudo isso. No fim da demanda, o `/dev` pergunta se pode apagá-la (`DK clean`).
 - No modo plan, essa é a **única** pasta do repositório em que o agente pode escrever.
 
-## Código legado: ler menos, lembrar mais
-
-| Recurso | O que faz | Custo em tokens |
-|---|---|---|
-| `DK outline <arquivo>` | Lista classes, funções e métodos com a faixa de linhas, sem o corpo. Regex por linguagem: JS/TS, Python, C#/Java/Kotlin, PHP, SQL, Delphi/Pascal, VB, Go, Ruby, C/C++. | Só o resultado (poucas linhas) |
-| `DK refs <símbolo> [pasta]` | Mostra quem usa o símbolo, agrupado por arquivo com as linhas (`--lines` mostra trechos). | Só o resultado |
-| `DK hotspots` | Lista os maiores arquivos, as alterações em 2 anos e a cobertura de testes por área. Usado no `/dev init` para marcar áreas `legacy`. | Zero até alguém ler a saída |
-| Fichas (`cards/<área>.md`) | Resumo de uma área legada: entradas, fluxo, regras escondidas e armadilhas, com `path:line`. Usa o hash dos arquivos resumidos: se um deles mudar, a ficha fica `stale` e é refeita, só ela. | Algumas centenas de tokens em vez de reler o código |
-| Etapa `study` | Entra automaticamente quando a demanda toca uma área legada sem ficha válida. O explorer (Haiku) estuda a área e grava a ficha. | Paga uma vez por área |
-| Guard de leitura | Bloqueia ler inteiro (`Read` sem `offset/limit`, `cat`, `Get-Content`) arquivo com mais de `read_max_lines` linhas (padrão 400), arquivos em `ignore_paths` e arquivos minificados. | Aplicado pelo hook |
-
-Ordem de leitura que o agente segue: ficha → outline → refs → Grep → trecho.
-
-Arquivos legados sem testes recebem **testes de caracterização** no plano, que fixam o comportamento atual antes da mudança.
-
-Chaves do `profile.md`:
-- `read_max_lines`: acima disso, ler o arquivo inteiro é bloqueado;
-- `ignore_paths`: globs extras que nunca devem ser lidos;
-- `legacy_paths`: globs das áreas legadas.
-
 ## Memória por projeto (fora do repositório)
 
 ```
@@ -106,7 +86,6 @@ Chaves do `profile.md`:
   map.md         # área -> arquivos-chave + base_commit
   decisions.md   # decisões aprovadas
   lessons.md     # correções suas, para não repetir erros
-  cards/<área>.md        # fichas de conhecimento de áreas legadas (com hash dos arquivos)
   tasks/<slug>/state.md  # estado e aprovações (controle; fica fora do repo para não ser editado)
 ```
 

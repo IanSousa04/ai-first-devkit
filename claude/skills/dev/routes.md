@@ -16,7 +16,6 @@ Size S feature: requirements may be merged into plan (one approval).
 - db: plan needs a migrations section (idempotent + rollback); review checks migrations; test-run may propose a load test (local/dev DB only, dev confirms).
 - sensitive: review also runs /security-review.
 - size L: always keep refine and requirements.
-- legacy: insert study before the first of repro|refine|requirements|plan for areas whose card is missing/stale (skip study when all cards ok). plan adds characterization tests for legacy code without tests.
 
 ## Gates (step ends with `DK await <step>` + STOP)
 repro, refine, requirements, prototype, plan, test-plan, review, pr.

@@ -1,7 +1,7 @@
 MODE: plan
 Gate: yes
 
-In: demand, cards + map sections, lessons.md. Read code only via outline/refs/ranges.
+In: demand, map sections, lessons.md.
 Do:
 1. Find root cause: locate code (`path:line`), explain the failing path in ≤5 lines.
 2. If reproducible by a command or test: write the exact steps (scratch/repro files only in $TASK).

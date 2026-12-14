@@ -156,67 +156,6 @@ function Get-List([string]$Text, [string]$Key) {
     return @((Get-KV $Text $Key) -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 }
 
-# ---------- code reading (legacy-friendly) ----------
-$script:DefaultIgnore = @('node_modules/', 'vendor/', 'bower_components/', 'dist/', 'build/', 'out/', '.next/', 'coverage/',
-    '*.min.js', '*.min.css', '*.map', '*.lock', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'composer.lock')
-
-function Get-ReadMax([string]$ProfileText) {
-    $v = Get-KV $ProfileText 'read_max_lines'
-    $n = 0
-    if ([int]::TryParse($v, [ref]$n) -and $n -gt 0) { return $n }
-    return 400
-}
-
-function Get-IgnorePatterns([string]$ProfileText) {
-    return @($script:DefaultIgnore + (Get-List $ProfileText 'ignore_paths'))
-}
-
-function ConvertTo-GlobRx([string]$Glob) {
-    return ([regex]::Escape($Glob) -replace '\\\*\\\*', '.*' -replace '\\\*', '[^/]*' -replace '\\\?', '[^/]')
-}
-
-function Test-PathMatch([string]$Rel, [string[]]$Patterns) {
-    # Rel: repo-relative path with '/'. Patterns: 'dir/' (any depth), 'a/b/*.x' (from root), '*.x' (basename).
-    $r = $Rel.Replace('\', '/').TrimStart('/').ToLower()
-    $base = ($r -split '/')[-1]
-    foreach ($p0 in $Patterns) {
-        $p = $p0.Trim().Replace('\', '/').ToLower()
-        if (-not $p) { continue }
-        if ($p.EndsWith('/')) {
-            if ($r -match ('(^|/)' + (ConvertTo-GlobRx $p.TrimEnd('/')) + '/')) { return $true }
-        } elseif ($p.Contains('/')) {
-            if ($r -match ('^' + (ConvertTo-GlobRx $p.TrimStart('/')) + '(/|$)')) { return $true }
-        } else {
-            if ($base -match ('^' + (ConvertTo-GlobRx $p) + '$')) { return $true }
-        }
-    }
-    return $false
-}
-
-function Get-RelPath([string]$Path, [string]$Root) {
-    $p = [System.IO.Path]::GetFullPath($Path)
-    $b = [System.IO.Path]::GetFullPath($Root).TrimEnd('\', '/') + '\'
-    if ($p.ToLower().StartsWith($b.ToLower())) { return $p.Substring($b.Length).Replace('\', '/') }
-    return $p.Replace('\', '/')
-}
-
-function Get-LineCount([string]$Path, [int]$Cap = 0) {
-    # Counts lines; stops at Cap+1 when Cap > 0 (cheap check for big files).
-    $n = 0
-    foreach ($l in [System.IO.File]::ReadLines($Path)) { $n++; if ($Cap -gt 0 -and $n -gt $Cap) { break } }
-    return $n
-}
-
-function Test-Minified([string]$Path) {
-    # True when one of the first lines is very long (minified / generated bundle).
-    $i = 0
-    foreach ($l in [System.IO.File]::ReadLines($Path)) {
-        if ($l.Length -gt 2000) { return $true }
-        $i++; if ($i -ge 20) { break }
-    }
-    return $false
-}
-
 $script:MigrationRx = '(?i)(manage\.py\s+migrate\b|prisma\s+migrate\s+(dev|deploy|reset)|prisma\s+db\s+push|\b(rails|rake)\s+db:(migrate|rollback|reset|setup|drop)|knex\s+migrate:(latest|up|down|rollback)|sequelize(-cli)?\s+db:migrate|typeorm\b.*migration:(run|revert)|alembic\s+(upgrade|downgrade)|flyway\b.*\b(migrate|clean)\b|liquibase\b.*\b(update|rollback)\b|dotnet\s+ef\s+database\s+update|supabase\s+db\s+(push|reset)|drizzle-kit\s+(push|migrate)|artisan\s+migrate|\b(npm|pnpm|yarn)\s+(run\s+)?[\w:-]*migrat)'
 
 function Test-Migration([string]$Cmd, [string]$ProfileText) {

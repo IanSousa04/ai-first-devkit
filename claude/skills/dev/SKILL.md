@@ -18,7 +18,6 @@ Step files: `steps/<name>.md` in this skill's base dir. Read ONLY the step being
 - Never edit state.md, mode, active by hand: use DK. Never self-approve: approvals are recorded only by the hook when the developer types exactly "aprovado".
 - Memory files change only at task end (stable prefix = prompt cache).
 - A hook block is final: explain it in pt-BR, ask. Never work around it.
-- Code reading order (hook enforces): area card (`DK cards`, <memory>/cards/<area>.md) → `DK outline <file>` → `DK refs <symbol> [path]` → Grep → Read with offset/limit ≤ read_max_lines. Whole file only when small. Never re-read a range already in context.
 
 ## Dispatch (arg: $ARGUMENTS)
 1. Run `DK status`.
@@ -34,9 +33,9 @@ Step files: `steps/<name>.md` in this skill's base dir. Read ONLY the step being
 ## Triage (`DK mode plan`)
 1. Locate affected areas: search map.md (headings/keywords) first. Only if missing: devkit-explorer, ≤15 `path:line`.
 2. Read lessons.md and decisions.md from memory dir.
-3. Classify: type bug|feature|refactor|visual|infra; size S (1-3 files) | M (≤10) | L; flags: db, sensitive (auth, permissions, payment, personal data, public API), ui_new, legacy (affected area marked `legacy: yes` in map, matches profile legacy_paths, or its files exceed read_max_lines without tests).
+3. Classify: type bug|feature|refactor|visual|infra; size S (1-3 files) | M (≤10) | L; flags: db, sensitive (auth, permissions, payment, personal data, public API), ui_new.
    Unclear → ≤3 questions in pt-BR, STOP.
-4. Pick route from routes.md (same dir) + modifiers. legacy: `DK cards`; areas with missing/stale card → add `study` before the first planning step; set `DK set study_areas "<a,b>"`.
+4. Pick route from routes.md (same dir) + modifiers.
 5. `DK new-task <slug>` then `DK set demand "<one line>"`, `DK set type ..`, `DK set size ..`, `DK set flags ".."`, `DK set route "a>b>c"`, `DK set next <first step>`.
 6. Tell dev (pt-BR, ≤5 lines): classification, route, why. Dev may change route (`DK set route ..`). STOP.
 
@@ -54,7 +53,6 @@ Step files: `steps/<name>.md` in this skill's base dir. Read ONLY the step being
 
 ## Task end (after pr step, or dev says to end)
 1. Propose in pt-BR (≤8 lines) what to add to lessons.md / decisions.md / profile.md (from $TASK/notes.md and dev corrections). Write only what dev confirms, in English, short.
-   Cards: update cards of areas this task changed or learned about (facts only, path:line), then `DK card-seal <area>`. No confirmation needed: cards are internal and verifiable.
 2. `DK done`.
 3. Ask dev (pt-BR, 1 line) whether to delete the temporary folder $TASK. Only on yes: `DK clean <slug>`.
 Dev corrections during a task → append to $TASK/notes.md immediately.

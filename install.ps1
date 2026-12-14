@@ -21,10 +21,7 @@ $dk = & $fwd (Join-Path $hooksDir 'devkit.ps1')
 [IO.File]::WriteAllText($skillMd, [IO.File]::ReadAllText($skillMd).Replace('{{DEVKIT}}', $dk), $utf8)
 
 # 2. agents
-foreach ($a in (Get-ChildItem (Join-Path $src 'agents') -Filter '*.md')) {
-    $dst = Join-Path (Join-Path $ClaudeHome 'agents') $a.Name
-    [IO.File]::WriteAllText($dst, [IO.File]::ReadAllText($a.FullName).Replace('{{DEVKIT}}', $dk), $utf8)
-}
+Copy-Item (Join-Path $src 'agents\*.md') (Join-Path $ClaudeHome 'agents') -Force
 
 # 3. hooks
 if (Test-Path $hooksDir) { Remove-Item $hooksDir -Recurse -Force }
@@ -53,7 +50,7 @@ function Get-HookCmd([string]$file) {
 $defs = @(
     @{ event = 'SessionStart'; matcher = ''; file = 'session-start.ps1' },
     @{ event = 'UserPromptSubmit'; matcher = ''; file = 'prompt-submit.ps1' },
-    @{ event = 'PreToolUse'; matcher = 'Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Read'; file = 'guard.ps1' },
+    @{ event = 'PreToolUse'; matcher = 'Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit'; file = 'guard.ps1' },
     @{ event = 'PostToolUse'; matcher = 'Edit|Write|MultiEdit'; file = 'post-edit.ps1' }
 )
 foreach ($d in $defs) {
