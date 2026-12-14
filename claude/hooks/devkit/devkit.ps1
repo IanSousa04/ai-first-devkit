@@ -1,0 +1,150 @@
+# devkit CLI. Usage: devkit.ps1 <command> [args]
+# Commands: status | init | set-base | stale | new-task <slug> | use-task <slug> | set <key> <value...>
+#           await <gate> | mode <plan|exec|off> | done | tokens <file...>
+param(
+    [Parameter(Position = 0)][string]$Command = 'status',
+    [Parameter(Position = 1, ValueFromRemainingArguments = $true)][string[]]$Rest
+)
+. (Join-Path $PSScriptRoot 'devkit-lib.ps1')
+
+function Fail([string]$Msg) { Write-Output "error: $Msg"; exit 1 }
+
+$ctx = Get-DevkitContext (Get-Location).Path
+if (-not $ctx -and $Command -ne 'tokens') { Write-Output 'repo: none'; exit 1 }
+
+function Need-Task { if (-not $ctx.Task) { Fail 'no active task (use new-task or use-task)' } }
+function State-Path { return (Join-Path $ctx.TaskDir 'state.md') }
+
+function Get-StaleFiles {
+    $map = Join-Path $ctx.Dir 'map.md'
+    if (-not (Test-Path -LiteralPath $map)) { return $null }
+    $base = Get-KV (Read-Utf8 $map) 'base_commit'
+    if (-not $base) { return @('?base_commit missing') }
+    $files = git -C $ctx.Root diff --name-only $base HEAD 2>$null
+    if ($LASTEXITCODE -ne 0) { return @('?base_commit not in history') }
+    return @($files | Where-Object { $_ })
+}
+
+switch ($Command) {
+    'status' {
+        Write-Output "project_id: $($ctx.Id)"
+        Write-Output "root: $($ctx.Root)"
+        Write-Output "memory: $($ctx.Dir)"
+        $hasProfile = Test-Path -LiteralPath (Join-Path $ctx.Dir 'profile.md')
+        Write-Output ("profile: " + $(if ($hasProfile) { 'yes' } else { 'no' }))
+        $stale = Get-StaleFiles
+        if ($null -eq $stale) { Write-Output 'map: no' }
+        else {
+            Write-Output 'map: yes'
+            Write-Output "map_stale_files: $($stale.Count)"
+            $stale | Select-Object -First 30 | ForEach-Object { Write-Output "  - $_" }
+        }
+        Write-Output "mode: $($ctx.Mode)"
+        if ($ctx.Task) {
+            Write-Output "active_task: $($ctx.Task)"
+            Write-Output "task_dir: $($ctx.TaskDir)"
+            Write-Output '--- state.md'
+            Write-Output ($ctx.State.TrimEnd())
+        } else { Write-Output 'active_task: none' }
+    }
+    'init' {
+        foreach ($d in @($ctx.Dir, (Join-Path $ctx.Dir 'tasks'))) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
+        $meta = Join-Path $ctx.Dir 'meta.md'
+        if (-not (Test-Path -LiteralPath $meta)) { Write-Utf8 $meta ("key: " + (Get-ProjectKey $ctx.Root) + "`nroot: " + $ctx.Root + "`n") }
+        foreach ($f in @('decisions.md', 'lessons.md')) {
+            $p = Join-Path $ctx.Dir $f
+            if (-not (Test-Path -LiteralPath $p)) { Write-Utf8 $p ("# " + $f.Replace('.md', '') + "`n") }
+        }
+        Write-Output "memory: $($ctx.Dir)"
+        Write-Output "profile: $(Join-Path $ctx.Dir 'profile.md')"
+        Write-Output "map: $(Join-Path $ctx.Dir 'map.md')"
+    }
+    'set-base' {
+        $head = git -C $ctx.Root rev-parse HEAD 2>$null
+        if ($LASTEXITCODE -ne 0) { Fail 'no commits in repo' }
+        Set-KV (Join-Path $ctx.Dir 'map.md') 'base_commit' ([string]$head).Trim()
+        Write-Output "base_commit: $(([string]$head).Trim())"
+    }
+    'stale' {
+        $stale = Get-StaleFiles
+        if ($null -eq $stale) { Write-Output 'map: no' } else { $stale | ForEach-Object { Write-Output $_ } }
+    }
+    'new-task' {
+        if (-not $ctx.Exists) { Fail 'run init first' }
+        $slug = (($Rest -join '-').ToLower() -replace '[^a-z0-9-]+', '-').Trim('-')
+        if (-not $slug) { Fail 'slug required' }
+        if ($slug.Length -gt 50) { $slug = $slug.Substring(0, 50).Trim('-') }
+        $final = $slug; $i = 2
+        while (Test-Path -LiteralPath (Join-Path $ctx.Dir ("tasks\" + $final))) { $final = "$slug-$i"; $i++ }
+        $dir = Join-Path $ctx.Dir ("tasks\" + $final)
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $state = "slug: $final`ncreated: $(Get-Date -Format 'yyyy-MM-dd')`nstatus: open`ndemand:`ntype:`nsize:`nflags:`nroute:`nstep:`nnext:`nawaiting:`n"
+        Write-Utf8 (Join-Path $dir 'state.md') $state
+        Write-Utf8 (Join-Path $ctx.Dir 'active') $final
+        Write-Output "task: $final"
+        Write-Output "task_dir: $dir"
+    }
+    'use-task' {
+        $slug = ($Rest -join '-')
+        if (-not (Test-Path -LiteralPath (Join-Path $ctx.Dir ("tasks\" + $slug)))) { Fail "task not found: $slug" }
+        Write-Utf8 (Join-Path $ctx.Dir 'active') $slug
+        Write-Output "task: $slug"
+    }
+    'set' {
+        Need-Task
+        if (-not $Rest -or $Rest.Count -lt 1) { Fail 'usage: set <key> <value>' }
+        $key = $Rest[0]
+        if ($key -notmatch '^[a-z_]+$') { Fail 'invalid key' }
+        if ($key -like 'approved*' -or $key -eq 'awaiting') { Fail 'approvals are recorded only by the developer prompt hook' }
+        $val = if ($Rest.Count -gt 1) { ($Rest[1..($Rest.Count - 1)] -join ' ') } else { '' }
+        Set-KV (State-Path) $key $val
+        Write-Output "${key}: $val"
+    }
+    'await' {
+        Need-Task
+        $gate = ($Rest -join '')
+        if ($gate -notmatch '^[a-z-]+$') { Fail 'usage: await <gate>' }
+        Set-KV (State-Path) 'awaiting' $gate
+        Write-Output "awaiting: $gate (developer must reply exactly 'aprovado')"
+    }
+    'mode' {
+        $m = ($Rest -join '')
+        if ($m -notin @('plan', 'exec', 'off')) { Fail 'usage: mode plan|exec|off' }
+        if (-not $ctx.Exists) { Fail 'run init first' }
+        Write-Utf8 (Join-Path $ctx.Dir 'mode') $m
+        Write-Output "mode: $m"
+    }
+    'done' {
+        Need-Task
+        Set-KV (State-Path) 'status' 'done'
+        Set-KV (State-Path) 'awaiting' ''
+        Remove-Item -LiteralPath (Join-Path $ctx.Dir 'active') -Force -ErrorAction SilentlyContinue
+        Write-Utf8 (Join-Path $ctx.Dir 'mode') 'off'
+        Write-Output "done: $($ctx.Task)"
+    }
+    'tokens' {
+        # Counts tokens with the Anthropic count_tokens endpoint (free, rate limited).
+        # Auth: ANTHROPIC_API_KEY, or an `ant auth login` profile.
+        if (-not $Rest) { Fail 'usage: tokens <file...>' }
+        $headers = @{ 'anthropic-version' = '2023-06-01' }
+        if ($env:ANTHROPIC_API_KEY) { $headers['x-api-key'] = $env:ANTHROPIC_API_KEY }
+        else {
+            $tok = ant auth print-credentials --access-token 2>$null
+            if ($LASTEXITCODE -ne 0 -or -not $tok) { Fail 'no credentials: run `ant auth login` or set ANTHROPIC_API_KEY' }
+            $headers['Authorization'] = 'Bearer ' + ([string]$tok).Trim()
+        }
+        $model = if ($env:DEVKIT_MODEL) { $env:DEVKIT_MODEL } else { 'claude-opus-5-5' }
+        foreach ($f in $Rest) {
+            $text = Read-Utf8 $f
+            if (-not $text) { Write-Output "${f}: empty or missing"; continue }
+            $body = @{ model = $model; messages = @(@{ role = 'user'; content = $text }) } | ConvertTo-Json -Depth 5
+            try {
+                $r = Invoke-RestMethod -Method Post -Uri 'https://api.anthropic.com/v1/messages/count_tokens' -Headers $headers `
+                    -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+                Write-Output "${f}: $($r.input_tokens)"
+            } catch { Write-Output "${f}: error $($_.Exception.Message)" }
+        }
+    }
+    default { Fail "unknown command: $Command" }
+}
+exit 0
