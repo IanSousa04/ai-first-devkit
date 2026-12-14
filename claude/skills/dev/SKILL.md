@@ -25,7 +25,14 @@ Step files: `steps/<name>.md` in this skill's base dir. Read ONLY the step being
 3. `profile: no` → run steps/init.md. If arg was a demand, continue with Triage after dev confirms profile.
 4. arg `init` → steps/init.md (refresh). arg `status` → summarize status in pt-BR, stop.
 5. arg `continuar` or empty → if active task: run step `next` from state. Else ask for a demand.
-6. Otherwise arg is a new demand → Triage.
+6. Otherwise arg is a new demand → Update check, then Triage.
+
+## Update check (only before a new demand)
+Run `DK update-check`.
+- `update: available` → tell dev (pt-BR, ≤6 lines): installed → latest, number of commits, the commit subjects. Ask: "Há uma atualização do devkit. Deseja atualizar agora? (sim/não)". STOP and wait.
+  - sim → `DK update`. Success → tell dev it was updated and ask them to run `/dev <demanda>` again (new skill text loads on the next /dev; restart the session if the update notes hook changes). Error → show it in pt-BR and continue with Triage on the current version.
+  - não → `DK update-skip` (won't ask again for this same version), then Triage.
+- `none`, `skipped` or `unknown` → continue to Triage silently (for `unknown`, one line in pt-BR with the reason only if it says the clone is missing).
 
 ## Map freshness
 `map_stale_files > 0` and demand touches those paths → devkit-explorer refreshes ONLY those map sections; you write them to map.md; `DK set-base`.

@@ -1,16 +1,18 @@
 # devkit CLI. Usage: devkit.ps1 <command> [args]
 # Commands: status | init | set-base | stale | new-task <slug> | use-task <slug> | set <key> <value...>
 #           await <gate> | mode <plan|exec|off> | done | clean [slug] | tokens <file...>
+#           update-check | update | update-skip
 param(
     [Parameter(Position = 0)][string]$Command = 'status',
     [Parameter(Position = 1, ValueFromRemainingArguments = $true)][string[]]$Rest
 )
 . (Join-Path $PSScriptRoot 'devkit-lib.ps1')
+. (Join-Path $PSScriptRoot 'devkit-update.ps1')
 
 function Fail([string]$Msg) { Write-Output "error: $Msg"; exit 1 }
 
 $ctx = Get-DevkitContext (Get-Location).Path
-if (-not $ctx -and $Command -ne 'tokens') { Write-Output 'repo: none'; exit 1 }
+if (-not $ctx -and $Command -notin @('tokens', 'update-check', 'update', 'update-skip')) { Write-Output 'repo: none'; exit 1 }
 
 function Need-Task { if (-not $ctx.Task) { Fail 'no active task (use new-task or use-task)' } }
 function State-Path { return (Join-Path $ctx.StateDir 'state.md') }
@@ -162,6 +164,9 @@ switch ($Command) {
             } catch { Write-Output "${f}: error $($_.Exception.Message)" }
         }
     }
+    'update-check' { Invoke-UpdateCheck }
+    'update' { Invoke-Update }
+    'update-skip' { Invoke-UpdateSkip }
     default { Fail "unknown command: $Command" }
 }
 exit 0

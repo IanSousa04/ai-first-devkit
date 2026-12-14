@@ -23,7 +23,13 @@ O instalador:
 - acrescenta um bloco ao `~/.claude/CLAUDE.md` (regra de pt-BR);
 - registra os hooks no `~/.claude/settings.json`, preservando o que já existe e salvando um backup em `settings.json.devkit-bak`.
 
-Para atualizar: `git pull` e rodar o `install.ps1` de novo. Para remover: `uninstall.ps1`, que mantém a memória em `~/.devkit`.
+**Atualização:** antes de cada `/dev <demanda>`, o devkit consulta o GitHub (`git fetch` no clone de onde foi instalado). Se houver versão nova, mostra os commits e pergunta se você quer atualizar.
+- **sim:** `git pull --ff-only` no clone + `install.ps1`. Em seguida, rode o `/dev <demanda>` de novo para carregar a versão nova.
+- **não:** não pergunta de novo para essa mesma versão, só quando sair outra.
+- **Sem internet:** segue sem perguntar.
+- Comandos manuais: `devkit.ps1 update-check`, `update` e `update-skip`.
+
+Para atualizar à mão: `git pull` e rodar o `install.ps1` de novo. Para remover: `uninstall.ps1`, que mantém a memória em `~/.devkit`.
 
 ## Uso
 

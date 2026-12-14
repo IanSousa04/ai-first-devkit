@@ -141,6 +141,39 @@ Check 'CLAUDE.md block written once' (([regex]::Matches($cm, 'devkit:start')).Co
 $set = [IO.File]::ReadAllText((Join-Path $ch 'settings.json')) | ConvertFrom-Json
 Check 'uninstall removes only devkit' ((-not (Test-Path (Join-Path $ch 'skills\dev'))) -and @($set.hooks.PreToolUse).Count -eq 1 -and -not $set.hooks.PSObject.Properties['SessionStart'])
 
+# --- self-update ---
+# upstream (bare) <- src clone (current working tree committed) ; install from src ; publish a new commit upstream
+$upstream = Join-Path $tmp 'upstream.git'
+$src = Join-Path $tmp 'src'
+$work = Join-Path $tmp 'work'
+git clone -q --bare $repoRoot $upstream 2>$null
+git clone -q $upstream $src 2>$null
+$null = robocopy $repoRoot $src /E /XD .git /NFL /NDL /NJH /NJS /NP
+git -C $src -c user.email=t@t -c user.name=t commit -qam wip 2>$null; git -C $src add -A 2>$null
+git -C $src -c user.email=t@t -c user.name=t commit -qm wip2 2>$null; git -C $src push -q origin HEAD 2>$null
+$ch2 = Join-Path $tmp 'claude-home2'
+New-Item -ItemType Directory -Force -Path $ch2 | Out-Null
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $src 'install.ps1') -ClaudeHome $ch2 | Out-Null
+$dk2 = Join-Path $ch2 'hooks\devkit\devkit.ps1'
+function DK2 { $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $dk2 @args 2>&1; return ($out -join "`n") }
+Push-Location $tmp
+$o = DK2 update-check
+Check 'update-check: none right after install' ($o -match 'update: none')
+git clone -q $upstream $work 2>$null
+Add-Content -Path (Join-Path $work 'README.md') -Value 'nova linha'
+git -C $work -c user.email=t@t -c user.name=t commit -qam 'feat: novidade de teste' 2>$null; git -C $work push -q origin HEAD 2>$null
+$o = DK2 update-check
+Check 'update-check: available with commit subject' ($o -match 'update: available' -and $o -match 'commits: 1' -and $o -match 'novidade de teste')
+$null = DK2 update-skip
+Check 'update-skip: same version not offered again' ((DK2 update-check) -match 'update: skipped')
+$o = DK2 update
+Check 'update: pulls and reinstalls' ($o -match 'updated: ' -and (Get-Content -Raw (Join-Path $src 'README.md')) -match 'nova linha')
+Check 'update-check: none after update' ((DK2 update-check) -match 'update: none')
+Check 'update: hooks still installed' (Test-Path (Join-Path $ch2 'hooks\devkit\guard.ps1'))
+Rename-Item (Join-Path $tmp 'upstream.git') 'gone.git'
+Check 'update-check: unknown when offline' ((DK2 update-check) -match 'update: unknown')
+Pop-Location
+
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "`n$($script:pass) passed, $($script:fail) failed"
 if ($script:fail -gt 0) { exit 1 }

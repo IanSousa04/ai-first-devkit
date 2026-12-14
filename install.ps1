@@ -71,6 +71,20 @@ foreach ($d in $defs) {
 }
 [IO.File]::WriteAllText($settingsPath, ($s | ConvertTo-Json -Depth 20), $utf8)
 
+# 6. install info (used by `devkit.ps1 update-check` / `update`)
+$ErrorActionPreference = 'Continue'
+$commit = git -C $PSScriptRoot rev-parse HEAD 2>$null
+$branch = git -C $PSScriptRoot rev-parse --abbrev-ref HEAD 2>$null
+$remote = git -C $PSScriptRoot remote get-url origin 2>$null
+$dirty = git -C $PSScriptRoot status --porcelain 2>$null
+$info = "repo: " + (& $fwd $PSScriptRoot) + "`n" +
+    "commit: " + ([string]$commit).Trim() + "`n" +
+    "branch: " + $(if ($branch) { ([string]$branch).Trim() } else { 'main' }) + "`n" +
+    "remote: " + ([string]$remote).Trim() + "`n" +
+    "dirty: " + $(if ($dirty) { 'yes' } else { 'no' }) + "`n" +
+    "installed: " + (Get-Date -Format 'yyyy-MM-dd HH:mm') + "`n"
+[IO.File]::WriteAllText((Join-Path $hooksDir 'install.md'), $info, $utf8)
+
 Write-Host "devkit instalado em $ClaudeHome"
 Write-Host "Memoria dos projetos: $(Join-Path $HOME '.devkit\projects')"
 Write-Host 'Abra o Claude Code dentro de um repositorio e rode: /dev init'
