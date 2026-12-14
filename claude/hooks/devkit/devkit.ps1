@@ -1,16 +1,18 @@
 # devkit CLI. Usage: devkit.ps1 <command> [args]
 # Commands: status | init | set-base | stale | new-task <slug> | use-task <slug> | set <key> <value...>
 #           await <gate> | mode <plan|exec|off> | done | clean [slug] | tokens <file...>
+# Code:     outline <file...> | refs <symbol> [path] [--lines] | hotspots [n] | cards | card-seal <area>
 param(
     [Parameter(Position = 0)][string]$Command = 'status',
     [Parameter(Position = 1, ValueFromRemainingArguments = $true)][string[]]$Rest
 )
 . (Join-Path $PSScriptRoot 'devkit-lib.ps1')
+. (Join-Path $PSScriptRoot 'devkit-code.ps1')
 
 function Fail([string]$Msg) { Write-Output "error: $Msg"; exit 1 }
 
 $ctx = Get-DevkitContext (Get-Location).Path
-if (-not $ctx -and $Command -ne 'tokens') { Write-Output 'repo: none'; exit 1 }
+if (-not $ctx -and $Command -notin @('tokens', 'outline')) { Write-Output 'repo: none'; exit 1 }
 
 function Need-Task { if (-not $ctx.Task) { Fail 'no active task (use new-task or use-task)' } }
 function State-Path { return (Join-Path $ctx.StateDir 'state.md') }
@@ -39,6 +41,11 @@ switch ($Command) {
             Write-Output "map_stale_files: $($stale.Count)"
             $stale | Select-Object -First 30 | ForEach-Object { Write-Output "  - $_" }
         }
+        $cardFiles = @(Get-ChildItem -LiteralPath (Get-CardsDir $ctx) -Filter '*.md' -ErrorAction SilentlyContinue)
+        if ($cardFiles.Count -gt 0) {
+            $bad = @($cardFiles | ForEach-Object { Get-CardStatus $ctx $_.BaseName } | Where-Object { $_.Status -ne 'ok' } | ForEach-Object { "$($_.Area)=$($_.Status)" })
+            Write-Output ("cards: $($cardFiles.Count)" + $(if ($bad.Count) { ' | not ok: ' + ($bad -join ', ') } else { ' | all ok' }))
+        } else { Write-Output 'cards: 0' }
         Write-Output "mode: $($ctx.Mode)"
         if ($ctx.Task) {
             Write-Output "active_task: $($ctx.Task)"
@@ -161,6 +168,28 @@ switch ($Command) {
                 Write-Output "${f}: $($r.input_tokens)"
             } catch { Write-Output "${f}: error $($_.Exception.Message)" }
         }
+    }
+    'outline' {
+        if (-not $Rest) { Fail 'usage: outline <file...>' }
+        Invoke-Outline $ctx $Rest
+    }
+    'refs' {
+        if (-not $Rest) { Fail 'usage: refs <symbol> [path] [--lines]' }
+        $show = $Rest -contains '--lines'
+        $r = @($Rest | Where-Object { $_ -ne '--lines' })
+        $under = if ($r.Count -gt 1) { $r[1] } else { '' }
+        Invoke-Refs $ctx $r[0] $under -ShowLines:$show
+    }
+    'hotspots' {
+        $n = 20
+        if ($Rest) { [void][int]::TryParse($Rest[0], [ref]$n) }
+        Invoke-Hotspots $ctx $n
+    }
+    'cards' { Invoke-Cards $ctx }
+    'card-seal' {
+        $a = ($Rest -join '-')
+        if ($a -notmatch '^[a-z0-9-]+$') { Fail 'usage: card-seal <area> (lowercase, a-z0-9-)' }
+        Invoke-CardSeal $ctx $a
     }
     default { Fail "unknown command: $Command" }
 }

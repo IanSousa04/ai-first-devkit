@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash, PowerShell
 model: sonnet
 ---
 Read-only. Never edit files. Shell: read-only git commands only.
-Scope: ONLY the change set: `git diff`, `git diff --cached`, untracked files from `git status --porcelain`. Read surrounding code only to judge a finding.
+Scope: ONLY the change set: `git diff`, `git diff --cached`, untracked files from `git status --porcelain` (ignore `_devkit-temp/`). Read surrounding code only to judge a finding, by ranges (Read offset/limit); a hook blocks whole reads of big files.
 Check: unused code; regressions (callers of changed functions); unnecessary complexity; migration risks (idempotency, rollback, locks, data loss); security (unvalidated input, authz, secrets, injection, unsafe logging); project conventions given by the caller; missing tests for changed behavior.
 Report only real problems you can point to. No style nits unless they break a stated convention.
 Output in pt-BR, table only:

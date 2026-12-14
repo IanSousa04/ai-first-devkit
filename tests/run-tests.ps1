@@ -108,6 +108,66 @@ Check 'prod marker blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash
 Check 'off: normal command allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git status' } }) -eq 0)
 Check 'non-devkit repo ignored' ((Hook 'guard.ps1' @{ cwd = $tmp; tool_name = 'Bash'; tool_input = @{ command = 'git push -f' } }) -eq 0)
 
+# --- legacy code reading ---
+$profPath = Join-Path $env:DEVKIT_HOME "projects\$id1\profile.md"
+Add-Content -Path $profPath -Value "read_max_lines: 50   # test`nignore_paths: generated/, *.gen.ts"
+$ts = @('export class Foo {', '  constructor() {}', '  bar(x: number): number {', '    return helper(x)', '  }', '}', '')
+$ts += (1..60 | ForEach-Object { "// filler $_" })
+$ts += @('export function helper(n: number) {', '  return n + 1', '}', 'export const arrow = async (a: string) => a', 'export interface Shape { w: number }')
+Set-Content -Path big.ts -Value $ts
+Set-Content -Path user.ts -Value "import { helper } from './big'`nconst v = helper(1)`nconst w = helper(2)"
+Set-Content -Path legacy.pas -Value "unit Legacy;`ninterface`ntype`n  TCliente = class`n  end;`nimplementation`nprocedure TCliente.Salvar;`nbegin`nend;`nfunction CalcularTotal(a: Integer): Integer;`nbegin`nend;"
+Set-Content -Path util.py -Value "class Repo:`n    def load(self):`n        pass`n`nasync def fetch_all():`n    pass"
+Set-Content -Path Mod.vb -Value "Public Class Pedido`n  Public Function Total() As Decimal`n  End Function`n  Private Sub Gravar()`n  End Sub`nEnd Class"
+Set-Content -Path q.sql -Value "create or replace function public.increment_view(id uuid) returns void as `$`$ begin end `$`$;`nCREATE TABLE IF NOT EXISTS clientes (id int);"
+Set-Content -Path Svc.cs -Value "namespace A {`n  public class ClienteService {`n    public async Task<int> Salvar(int x) {`n      return x;`n    }`n  }`n}"
+Set-Content -Path x.php -Value "<?php`nclass Nota {`n  public function emitir() {}`n}`nfunction calcula_imposto(`$v) {}"
+New-Item -ItemType Directory -Force generated, node_modules | Out-Null
+Set-Content -Path generated\g.ts -Value 'export const a = 1'
+Set-Content -Path node_modules\lib.js -Value 'module.exports = 1'
+Set-Content -Path app.min.js -Value ('var a=1;' * 400)
+git add big.ts user.ts legacy.pas util.py Mod.vb q.sql Svc.cs x.php generated/g.ts app.min.js; git commit -qm legacy 2>$null
+
+$o = DK outline big.ts
+Check 'outline TS: class, method, function, arrow, interface with ranges' ($o -match '1-\d+ class Foo' -and $o -match '3-\d+ method\s+bar' -and $o -match '68-\d+ func helper' -and $o -match 'func arrow' -and $o -match 'iface Shape' -and $o -match 'lines: 72')
+$o = DK outline legacy.pas util.py Mod.vb q.sql Svc.cs x.php
+Check 'outline Pascal' ($o -match 'class\s+TCliente' -and $o -match 'func\s+TCliente.Salvar' -and $o -match 'func\s+CalcularTotal')
+Check 'outline Python' ($o -match 'class Repo' -and $o -match 'func\s+load' -and $o -match 'func fetch_all')
+Check 'outline VB' ($o -match 'class Pedido' -and $o -match 'func\s+Total' -and $o -match 'func\s+Gravar')
+Check 'outline SQL' ($o -match 'sql public.increment_view' -and $o -match 'sql clientes')
+Check 'outline C#' ($o -match 'class\s+ClienteService' -and $o -match 'method\s+Salvar')
+Check 'outline PHP' ($o -match 'class Nota' -and $o -match 'func\s+emitir' -and $o -match 'func calcula_imposto')
+$o = DK refs helper
+Check 'refs groups by file' ($o -match 'hits: 5 \| files: 2' -and $o -match 'user.ts \(3\): 1,2,3')
+$o = DK hotspots 5
+Check 'hotspots lists big file and ignores generated' ($o -match '72 \| \d+ \| no \| big.ts' -and -not ($o -match 'generated/g.ts'))
+
+$cardDir = Join-Path $env:DEVKIT_HOME "projects\$id1\cards"
+New-Item -ItemType Directory -Force $cardDir | Out-Null
+Set-Content -Path (Join-Path $cardDir 'core.md') -Value "area: core`nfiles: big.ts, user.ts`nhashes:`nupdated:`npurpose: test"
+Check 'card unsealed before seal' ((DK cards) -match 'core \| unsealed')
+$null = DK card-seal core
+Check 'card ok after seal' ((DK cards) -match 'core \| ok')
+Add-Content -Path user.ts -Value 'const z = 3'
+$o = DK cards
+Check 'card stale after file change, names changed file' ($o -match 'core \| stale' -and $o -match 'changed: user.ts' -and -not ($o -match 'changed: big.ts'))
+Check 'status reports stale card' ((DK status) -match 'not ok: core=stale')
+
+$big = Join-Path $proj 'big.ts'
+Check 'read: big file without limit blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Read'; tool_input = @{ file_path = $big } }) -eq 2)
+Check 'read: big file with small range allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Read'; tool_input = @{ file_path = $big; offset = 60; limit = 40 } }) -eq 0)
+Check 'read: limit above read_max blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Read'; tool_input = @{ file_path = $big; limit = 100 } }) -eq 2)
+Check 'read: small file whole allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Read'; tool_input = @{ file_path = (Join-Path $proj 'user.ts') } }) -eq 0)
+Check 'read: ignore_paths blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Read'; tool_input = @{ file_path = (Join-Path $proj 'generated\g.ts') } }) -eq 2)
+Check 'read: default ignore (node_modules) blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Read'; tool_input = @{ file_path = (Join-Path $proj 'node_modules\lib.js') } }) -eq 2)
+Check 'read: minified blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Read'; tool_input = @{ file_path = (Join-Path $proj 'app.min.js'); limit = 5 } }) -eq 2)
+Check 'read: cat big file blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'cat big.ts' } }) -eq 2)
+Check 'read: Get-Content big file blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'PowerShell'; tool_input = @{ command = 'Get-Content -Raw big.ts' } }) -eq 2)
+Check 'read: cat piped to head allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'cat big.ts | head -20' } }) -eq 0)
+Set-Content -Path (Join-Path $temp 'exportar-csv\long.md') -Value (1..200)
+Check 'read: big file in temp task folder allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Read'; tool_input = @{ file_path = (Join-Path $temp 'exportar-csv\long.md') } }) -eq 0)
+Check 'read: file outside repo allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Read'; tool_input = @{ file_path = (Join-Path $hooks 'devkit-code.ps1') } }) -eq 0)
+
 # --- session start ---
 $null = DK mode plan
 $o = HookOut 'session-start.ps1' @{ cwd = $proj }

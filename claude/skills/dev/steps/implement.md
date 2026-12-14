@@ -1,7 +1,7 @@
 MODE: exec
 
 Gate check: state has approved_plan or approved_repro. Else STOP.
-In: plan.md + files it lists. Need a file not listed → STOP, explain, ask (dev may say "aprovado" after you update plan.md).
+In: plan.md + files it lists (+ cards of their areas). Big files: outline, then edit by ranges. Need a file not listed → STOP, explain, ask (dev may say "aprovado" after you update plan.md).
 Do:
 1. Implement exactly the plan. Follow profile conventions and lessons.md.
 2. Write the planned tests.
