@@ -11,7 +11,7 @@ Toolkit para o **Claude Code** que conduz correções e funcionalidades num repo
 Requisitos: Windows com PowerShell 5.1+, git e Claude Code. Para a etapa de PR, também o `gh` autenticado.
 
 ```powershell
-git clone https://github.com/IanSousa04/ai-first-devkit.git C:\Dev\ai-first-devkit
+git clone https://github.com/IanSousa04/ai-first-devkit.git
 ```
 
 ```powershell
