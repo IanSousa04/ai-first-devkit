@@ -68,22 +68,52 @@ function Get-DevkitContext([string]$Dir) {
     return $ctx
 }
 
+$script:HookMarker = '# devkit-pre-commit'
+
+function Install-PreCommitHook($ctx) {
+    # Local (unversioned) pre-commit hook that rejects commits containing the temp folder.
+    # Returns the hook path, or a 'skipped: ...' reason.
+    $hp = git -C $ctx.Root config --get core.hooksPath 2>$null
+    if ($LASTEXITCODE -eq 0 -and $hp) { return "skipped: core.hooksPath is set ($hp); devkit will not edit a versioned hooks folder" }
+    $gd = git -C $ctx.Root rev-parse --git-common-dir 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $gd) { return 'skipped: git dir not found' }
+    $gd = ([string]$gd).Trim()
+    if (-not [System.IO.Path]::IsPathRooted($gd)) { $gd = Join-Path $ctx.Root $gd }
+    $hooksDir = Join-Path $gd 'hooks'
+    $hook = Join-Path $hooksDir 'pre-commit'
+    $cur = Read-Utf8 $hook
+    if ($cur.Contains($script:HookMarker)) { return $hook }
+    if ($cur) { Move-Item -LiteralPath $hook -Destination (Join-Path $hooksDir 'pre-commit.devkit-orig') -Force }
+    $name = $script:TempName
+    $sh = "#!/bin/sh`n$($script:HookMarker) (local, not versioned). Blocks commits with the temporary $name/ folder.`n" +
+        "if git diff --cached --name-only | grep -q '^$name/'; then`n" +
+        "  echo 'devkit: $name/ e uma pasta temporaria e nao pode ser commitada.' >&2`n" +
+        "  echo 'Remova do stage: git restore --staged $name' >&2`n" +
+        "  exit 1`n" +
+        "fi`n" +
+        "orig=`"`$(dirname `"`$0`")/pre-commit.devkit-orig`"`n" +
+        "if [ -f `"`$orig`" ]; then exec sh `"`$orig`" `"`$@`"; fi`n" +
+        "exit 0`n"
+    Write-Utf8 $hook $sh
+    return $hook
+}
+
 function Initialize-TempRoot($ctx) {
-    # Temporary folder inside the repo. Its own .gitignore ('*') keeps it out of git
-    # without touching the project's tracked .gitignore.
+    # Temporary folder inside the repo, visible to every tool (not git-ignored).
+    # Commits are blocked by a local pre-commit hook and by the guard.
     $tr = $ctx.TempRoot
     if (-not (Test-Path -LiteralPath $tr)) { New-Item -ItemType Directory -Force -Path $tr | Out-Null }
     $gi = Join-Path $tr '.gitignore'
-    if ((Read-Utf8 $gi).Trim() -ne '*') { Write-Utf8 $gi "*`n" }
+    if ((Test-Path -LiteralPath $gi) -and (Read-Utf8 $gi).Trim() -eq '*') { Remove-Item -LiteralPath $gi -Force }
     $readme = Join-Path $tr 'LEIA-ME.md'
-    if (-not (Test-Path -LiteralPath $readme)) {
-        $txt = "# PASTA TEMPORARIA DO DEVKIT - NAO COMMITAR`n`n" +
-            "Documentos de trabalho das demandas do /dev (ideia, requisitos, plano, testes, revisao, prototipo).`n`n" +
-            "- Ignorada pelo git pelo arquivo .gitignore desta pasta (conteudo: *). Nao altere esse arquivo.`n" +
-            "- Nunca use git add -f nesta pasta.`n" +
-            "- Pode ser apagada quando a demanda terminar (/dev pergunta antes de apagar).`n"
-        Write-Utf8 $readme $txt
-    }
+    $txt = "# PASTA TEMPORARIA DO DEVKIT - NAO COMMITAR`n`n" +
+        "Documentos de trabalho das demandas do /dev (ideia, requisitos, plano, testes, revisao, prototipo).`n`n" +
+        "- Aparece no git status como nao rastreada (?? $($script:TempName)/): e esperado.`n" +
+        "- Um hook pre-commit local (.git/hooks, nao versionado) recusa commits com esta pasta.`n" +
+        "- Ao commitar, adicione arquivos explicitos; nao use git add . / -A com esta pasta presente.`n" +
+        "- Pode ser apagada quando a demanda terminar (/dev pergunta antes de apagar).`n"
+    if ((Read-Utf8 $readme) -ne $txt) { Write-Utf8 $readme $txt }
+    return (Install-PreCommitHook $ctx)
 }
 
 function Get-KV([string]$Text, [string]$Key) {

@@ -8,7 +8,7 @@ argument-hint: "<demanda> | continuar | init | status"
 # devkit router
 
 DK = `powershell -NoProfile -ExecutionPolicy Bypass -File "{{DEVKIT}}"`
-TASK = task_dir from `DK status` = `<repo>/_devkit-temp/<slug>/`: ALL task docs, scratch files and prototype go there. Temporary; git-ignored by its own .gitignore. Never commit it, never `git add -f`, never edit its .gitignore. Control state (state.md) stays outside the repo.
+TASK = task_dir from `DK status` = `<repo>/_devkit-temp/<slug>/`: ALL task docs, scratch files and prototype go there. Temporary and visible (untracked, not ignored); a local pre-commit hook rejects commits with it. Never commit it: stage explicit files only (no `git add .`/`-A`), never `git add -f`, never `--no-verify`. Control state (state.md) stays outside the repo.
 Step files: `steps/<name>.md` in this skill's base dir. Read ONLY the step being run.
 
 ## Global rules

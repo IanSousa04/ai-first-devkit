@@ -42,7 +42,7 @@ switch ($Command) {
         Write-Output "mode: $($ctx.Mode)"
         if ($ctx.Task) {
             Write-Output "active_task: $($ctx.Task)"
-            Write-Output "task_dir: $($ctx.TaskDir)  (temporary, git-ignored, never commit)"
+            Write-Output "task_dir: $($ctx.TaskDir)  (temporary; never commit; blocked by local pre-commit hook)"
             Write-Output '--- state.md'
             Write-Output ($ctx.State.TrimEnd())
         } else { Write-Output 'active_task: none' }
@@ -80,12 +80,13 @@ switch ($Command) {
         New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
         $state = "slug: $final`ncreated: $(Get-Date -Format 'yyyy-MM-dd')`nstatus: open`ndemand:`ntype:`nsize:`nflags:`nroute:`nstep:`nnext:`nawaiting:`n"
         Write-Utf8 (Join-Path $stateDir 'state.md') $state
-        Initialize-TempRoot $ctx
+        $hk = Initialize-TempRoot $ctx
+        Write-Output "pre_commit_hook: $hk"
         $dir = Join-Path $ctx.TempRoot $final
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
         Write-Utf8 (Join-Path $ctx.Dir 'active') $final
         Write-Output "task: $final"
-        Write-Output "task_dir: $dir  (temporary, git-ignored, never commit)"
+        Write-Output "task_dir: $dir  (temporary; never commit; blocked by local pre-commit hook)"
     }
     'clean' {
         # Deletes the temporary docs folder of a task (default: active task). Run only after the developer agrees.
@@ -100,7 +101,8 @@ switch ($Command) {
     'use-task' {
         $slug = ($Rest -join '-')
         if (-not (Test-Path -LiteralPath (Join-Path $ctx.Dir ("tasks\" + $slug)))) { Fail "task not found: $slug" }
-        Initialize-TempRoot $ctx
+        $hk = Initialize-TempRoot $ctx
+        Write-Output "pre_commit_hook: $hk"
         New-Item -ItemType Directory -Force -Path (Join-Path $ctx.TempRoot $slug) | Out-Null
         Write-Utf8 (Join-Path $ctx.Dir 'active') $slug
         Write-Output "task: $slug"

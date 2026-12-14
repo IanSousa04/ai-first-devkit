@@ -3,7 +3,7 @@
 Toolkit para o **Claude Code** que conduz correções e funcionalidades num repositório em etapas de **planejamento** e **execução**. Ele escolhe só as etapas que cada demanda precisa, guarda uma **memória por projeto fora do repositório** e gasta o mínimo de tokens.
 
 - Conversa com o desenvolvedor sempre em **pt-BR**.
-- Instala só na sua máquina (`~/.claude` e `~/.devkit`). No repositório do projeto, o devkit só cria a pasta temporária `_devkit-temp/`, que é ignorada pelo git e nunca é commitada.
+- Instala só na sua máquina (`~/.claude` e `~/.devkit`). No repositório do projeto, o devkit só cria a pasta temporária `_devkit-temp/` (visível, mas bloqueada para commit) e um hook `pre-commit` local em `.git/hooks`, que não é versionado.
 - As regras de segurança são aplicadas por hooks, sem depender de o modelo obedecer.
 
 ## Instalação
@@ -72,9 +72,10 @@ As aprovações são gravadas pelo hook `UserPromptSubmit` **somente** quando vo
 
 Cada `/dev <demanda>` cria `<repo>/_devkit-temp/<slug>/`. Tudo o que a demanda produz fica ali, fácil de abrir no editor: `idea.md`, `spec.md`, `plan.md`, `test-*.md`, `review.md`, `pr.md` e `prototype/`.
 
-- **Ignorada pelo git sem mexer no projeto:** a pasta tem o próprio `.gitignore` (conteúdo `*`). Ela não aparece no `git status`, e o `.gitignore` do projeto não é alterado.
-- **Temporária:** um `LEIA-ME.md` dentro dela avisa que não deve ser commitada. No fim da demanda, o `/dev` pergunta se pode apagá-la (`DK clean`).
-- **Protegida pelos hooks:** `git add -f` e qualquer `git add` que cite `_devkit-temp` são bloqueados, assim como editar o `.gitignore` dela.
+- **Visível em qualquer ferramenta:** a pasta não é ignorada pelo git, então aparece no Explorer, no VS Code e no painel do app. No `git status` ela aparece como `?? _devkit-temp/`, o que é esperado.
+- **Nunca commitada:** um hook `pre-commit` local (em `.git/hooks`, não versionado) recusa qualquer commit que contenha a pasta, inclusive os que você faz à mão. Se o repositório já tinha um `pre-commit`, ele é preservado e continua rodando depois do do devkit. Repositórios com `core.hooksPath` (ex.: husky) não recebem o hook; nesse caso só o guard protege.
+- **Guard do agente:** bloqueia `git add -f`, `git add .`, `git add -A`, `--no-verify`, qualquer `git add` que cite `_devkit-temp` e alterações em `.git/hooks`.
+- **Temporária:** um `LEIA-ME.md` dentro dela explica tudo isso. No fim da demanda, o `/dev` pergunta se pode apagá-la (`DK clean`).
 - No modo plan, essa é a **única** pasta do repositório em que o agente pode escrever.
 
 ## Memória por projeto (fora do repositório)

@@ -27,13 +27,21 @@ if ($isWrite -and $path -and (Test-Under $path $script:DevkitHome)) {
     if ($leaf -in @('state.md', 'mode', 'active')) { Block "$leaf is managed by devkit.ps1 only." }
 }
 $inTemp = $path -and (Test-Under $path $ctx.TempRoot)
-if ($isWrite -and $inTemp -and ((Split-Path -Leaf $path) -eq '.gitignore')) {
-    Block 'The .gitignore of the temporary devkit folder keeps it out of git; it must not change.'
+if ($isWrite -and $path -and (Test-Under $path (Join-Path $ctx.Root '.git'))) {
+    Block 'Files inside .git (including the devkit pre-commit hook) must not be edited.'
 }
 if ($cmd) {
+    $tempExists = Test-Path -LiteralPath $ctx.TempRoot
     if ($cmd -match '(?i)\bgit\s+add\b' -and ($cmd -match '(?i)(\s-f\b|--force\b)' -or $cmd -match [regex]::Escape($script:TempName))) {
         Block 'The temporary devkit folder must never be committed; git add -f is not allowed.'
     }
+    if ($tempExists -and $cmd -match '(?i)\bgit\s+add\s+([^\r\n;|&]*\s)?(\.|-A|--all|\*)(\s|$|;|&|\|)') {
+        Block "Broad git add would stage $($script:TempName)/. Add explicit files (changes.md list)."
+    }
+    if ($cmd -match '(?i)\bgit\s+commit\b[^\r\n;|&]*\s(-n\b|--no-verify\b)') {
+        Block 'Skipping commit hooks (--no-verify) is not allowed.'
+    }
+    if ($cmd -match '(?i)\.git[\\/]+hooks') { Block 'The .git/hooks folder must not be changed by the agent.' }
     if ($cmd -match '(?i)\bgit\s+push\b[^\r\n;|&]*\s(--force(-with-lease)?\b|-f\b)') { Block 'Force push is never allowed.' }
     if ($cmd -match '(?i)approved_') { Block 'Approvals are recorded only when the developer types "aprovado".' }
     foreach ($m in (Get-List $prof 'prod_markers')) {

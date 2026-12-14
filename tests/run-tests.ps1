@@ -43,6 +43,8 @@ $null = DK set-base
 Set-Content -Path b.txt -Value 'b'; git add b.txt; git commit -qm b 2>$null
 $s = DK status
 Check 'stale files detected' ($s -match 'map_stale_files: 1' -and $s -match 'b.txt')
+# pre-existing project hook, must keep running after devkit installs its own
+[IO.File]::WriteAllText((Join-Path $proj '.git\hooks\pre-commit'), "#!/bin/sh`ntouch orig-hook-ran`nexit 0`n")
 $null = DK new-task 'Exportar CSV!'
 $s = DK status
 Check 'new-task slug sanitized' ($s -match 'active_task: exportar-csv')
@@ -50,8 +52,15 @@ $temp = Join-Path $proj '_devkit-temp'
 Check 'temp task folder created in repo with README' ((Test-Path (Join-Path $temp 'exportar-csv')) -and (Test-Path (Join-Path $temp 'LEIA-ME.md')))
 Set-Content -Path (Join-Path $temp 'exportar-csv\spec.md') -Value 'x'
 $gs = (git status --porcelain --untracked-files=all) -join "`n"
-Check 'temp folder ignored by git' (-not ($gs -match '_devkit-temp'))
+Check 'temp folder visible to git as untracked' ($gs -match '\?\? _devkit-temp/')
 Check 'project .gitignore untouched' (-not (Test-Path (Join-Path $proj '.gitignore')))
+Check 'pre-commit hook installed, original kept' ((Get-Content -Raw '.git\hooks\pre-commit') -match 'devkit-pre-commit' -and (Test-Path '.git\hooks\pre-commit.devkit-orig'))
+git add -f _devkit-temp 2>$null; git commit -qm 'should fail' 2>$null; $code = $LASTEXITCODE
+Check 'real commit with temp folder rejected by hook' ($code -ne 0)
+git restore --staged _devkit-temp 2>$null
+Set-Content -Path c.txt -Value 'c'; git add c.txt; git commit -qm c 2>$null; $code = $LASTEXITCODE
+Check 'normal commit passes and original hook still runs' ($code -eq 0 -and (Test-Path 'orig-hook-ran'))
+Remove-Item orig-hook-ran -ErrorAction SilentlyContinue
 $o = DK set approved_plan x
 Check 'set refuses approved_* keys' ($o -match 'error')
 $null = DK set route 'plan>implement>review>pr'
@@ -75,8 +84,10 @@ Check 'plan: write to temp task folder allowed' ((Hook 'guard.ps1' @{ cwd = $pro
 Check 'plan: git commit blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git add . && git commit -m x' } }) -eq 2)
 Check 'plan: git diff allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git diff --stat' } }) -eq 0)
 Check 'state.md edit blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Write'; tool_input = @{ file_path = $stateFile } }) -eq 2)
-Check 'temp .gitignore edit blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Write'; tool_input = @{ file_path = (Join-Path $temp '.gitignore') } }) -eq 2)
+Check '.git/hooks edit blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Write'; tool_input = @{ file_path = (Join-Path $proj '.git\hooks\pre-commit') } }) -eq 2)
 Check 'git add -f temp blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git add -f _devkit-temp/x' } }) -eq 2)
+Check 'git add . blocked while temp exists' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git add .' } }) -eq 2)
+Check 'git add -A blocked while temp exists' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'PowerShell'; tool_input = @{ command = 'git add -A; git status' } }) -eq 2)
 
 # --- guard: exec mode ---
 $null = DK mode exec
@@ -85,6 +96,8 @@ Check 'exec: prisma migrate blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_nam
 Check 'exec: npm run migrate blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'npm run db:migrate' } }) -eq 2)
 Check 'exec: commit without review blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git commit -m x' } }) -eq 2)
 Check 'exec: tests allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'npm test' } }) -eq 0)
+Check 'exec: git add explicit file allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git add src/a.ts src/b.ts' } }) -eq 0)
+Check 'commit --no-verify blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git commit --no-verify -m x' } }) -eq 2)
 Check 'approved_ in command blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'echo approved_review: x >> state.md' } }) -eq 2)
 
 # --- guard: always ---
