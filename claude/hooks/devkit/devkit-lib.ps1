@@ -2,6 +2,7 @@
 $ErrorActionPreference = 'Continue'
 $script:DevkitHome = if ($env:DEVKIT_HOME) { $env:DEVKIT_HOME } else { Join-Path $HOME '.devkit' }
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding $false
+$script:TempName = '_devkit-temp'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 
 function Write-Utf8([string]$Path, [string]$Text) {
@@ -48,19 +49,41 @@ function Get-DevkitContext([string]$Dir) {
     if (-not $root) { return $null }
     $id = Get-ProjectId $root
     $pdir = Join-Path $script:DevkitHome ("projects\" + $id)
+    # TaskDir  = human-readable task docs, temporary, inside the repo (self-ignored by git).
+    # StateDir = control state (state.md), outside the repo.
     $ctx = [pscustomobject]@{
         Root = $root; Id = $id; Dir = $pdir; Exists = (Test-Path -LiteralPath $pdir)
-        Mode = 'off'; Task = ''; TaskDir = ''; State = ''
+        TempRoot = (Join-Path $root $script:TempName)
+        Mode = 'off'; Task = ''; TaskDir = ''; StateDir = ''; State = ''
     }
     $m = (Read-Utf8 (Join-Path $pdir 'mode')).Trim()
     if ($m) { $ctx.Mode = $m }
     $t = (Read-Utf8 (Join-Path $pdir 'active')).Trim()
     if ($t) {
         $ctx.Task = $t
-        $ctx.TaskDir = Join-Path $pdir ("tasks\" + $t)
-        $ctx.State = Read-Utf8 (Join-Path $ctx.TaskDir 'state.md')
+        $ctx.TaskDir = Join-Path $ctx.TempRoot $t
+        $ctx.StateDir = Join-Path $pdir ("tasks\" + $t)
+        $ctx.State = Read-Utf8 (Join-Path $ctx.StateDir 'state.md')
     }
     return $ctx
+}
+
+function Initialize-TempRoot($ctx) {
+    # Temporary folder inside the repo. Its own .gitignore ('*') keeps it out of git
+    # without touching the project's tracked .gitignore.
+    $tr = $ctx.TempRoot
+    if (-not (Test-Path -LiteralPath $tr)) { New-Item -ItemType Directory -Force -Path $tr | Out-Null }
+    $gi = Join-Path $tr '.gitignore'
+    if ((Read-Utf8 $gi).Trim() -ne '*') { Write-Utf8 $gi "*`n" }
+    $readme = Join-Path $tr 'LEIA-ME.md'
+    if (-not (Test-Path -LiteralPath $readme)) {
+        $txt = "# PASTA TEMPORARIA DO DEVKIT - NAO COMMITAR`n`n" +
+            "Documentos de trabalho das demandas do /dev (ideia, requisitos, plano, testes, revisao, prototipo).`n`n" +
+            "- Ignorada pelo git pelo arquivo .gitignore desta pasta (conteudo: *). Nao altere esse arquivo.`n" +
+            "- Nunca use git add -f nesta pasta.`n" +
+            "- Pode ser apagada quando a demanda terminar (/dev pergunta antes de apagar).`n"
+        Write-Utf8 $readme $txt
+    }
 }
 
 function Get-KV([string]$Text, [string]$Key) {

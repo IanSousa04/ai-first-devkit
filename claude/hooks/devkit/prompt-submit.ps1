@@ -15,9 +15,8 @@ if (-not $gate) {
     Write-Output 'devkit: developer typed "aprovado" but no gate is awaiting. Nothing recorded.'
     exit 0
 }
-$statePath = Join-Path $ctx.TaskDir 'state.md'
+$statePath = Join-Path $ctx.StateDir 'state.md'
 Set-KV $statePath ('approved_' + ($gate -replace '-', '_')) (Get-Date -Format 'yyyy-MM-dd HH:mm')
 Set-KV $statePath 'awaiting' ''
-$next = Get-KV $ctx.State 'next'
 Write-Output "devkit: developer approved gate '$gate' (recorded in state.md). Continue the /dev flow: set next step after '$gate' in route and run it."
 exit 0

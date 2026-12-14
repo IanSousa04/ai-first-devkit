@@ -4,7 +4,7 @@ Gate: yes
 In: demand, map sections, lessons.md.
 Do:
 1. Find root cause: locate code (`path:line`), explain the failing path in ≤5 lines.
-2. If reproducible by a command or test: write the exact steps (do not create files in the repo).
+2. If reproducible by a command or test: write the exact steps (scratch/repro files only in $TASK).
 3. Mini plan: files to change (path + 1 line), regression test to add, risk.
 Out: $TASK/plan.md (pt-BR, ≤25 lines): ## Causa, ## Reprodução, ## Correção, ## Teste de regressão.
 Root cause uncertain → say so, propose `DK set route` with refine>plan instead.

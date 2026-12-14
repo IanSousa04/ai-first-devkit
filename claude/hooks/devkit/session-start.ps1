@@ -16,6 +16,7 @@ if ($prof) { $out.Add('--- profile.md'); $out.Add($prof.TrimEnd()) }
 else { $out.Add('profile: missing (run /dev init)') }
 if ($ctx.Task) {
     $out.Add("active_task: $($ctx.Task) | step: $(Get-KV $ctx.State 'step') | next: $(Get-KV $ctx.State 'next') | awaiting: $(Get-KV $ctx.State 'awaiting') -> /dev continuar")
+    $out.Add("task_dir: $($ctx.TaskDir) (temporary, git-ignored, never commit)")
 }
 Write-Output ($out -join "`n")
 exit 0

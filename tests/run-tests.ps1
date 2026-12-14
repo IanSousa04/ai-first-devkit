@@ -46,6 +46,12 @@ Check 'stale files detected' ($s -match 'map_stale_files: 1' -and $s -match 'b.t
 $null = DK new-task 'Exportar CSV!'
 $s = DK status
 Check 'new-task slug sanitized' ($s -match 'active_task: exportar-csv')
+$temp = Join-Path $proj '_devkit-temp'
+Check 'temp task folder created in repo with README' ((Test-Path (Join-Path $temp 'exportar-csv')) -and (Test-Path (Join-Path $temp 'LEIA-ME.md')))
+Set-Content -Path (Join-Path $temp 'exportar-csv\spec.md') -Value 'x'
+$gs = (git status --porcelain --untracked-files=all) -join "`n"
+Check 'temp folder ignored by git' (-not ($gs -match '_devkit-temp'))
+Check 'project .gitignore untouched' (-not (Test-Path (Join-Path $proj '.gitignore')))
 $o = DK set approved_plan x
 Check 'set refuses approved_* keys' ($o -match 'error')
 $null = DK set route 'plan>implement>review>pr'
@@ -62,12 +68,15 @@ Check 'exact approval recorded' ($st -match 'approved_plan: \d' -and $o -match "
 
 # --- guard: plan mode ---
 $null = DK mode plan
-$taskFile = Join-Path $env:DEVKIT_HOME "projects\$id1\tasks\exportar-csv\plan.md"
+$taskFile = Join-Path $temp 'exportar-csv\plan.md'
+$stateFile = Join-Path $env:DEVKIT_HOME "projects\$id1\tasks\exportar-csv\state.md"
 Check 'plan: edit in repo blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $proj 'a.txt') } }) -eq 2)
-Check 'plan: write to task folder allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Write'; tool_input = @{ file_path = $taskFile } }) -eq 0)
+Check 'plan: write to temp task folder allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Write'; tool_input = @{ file_path = $taskFile } }) -eq 0)
 Check 'plan: git commit blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git add . && git commit -m x' } }) -eq 2)
 Check 'plan: git diff allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git diff --stat' } }) -eq 0)
-Check 'state.md edit blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Write'; tool_input = @{ file_path = ($taskFile -replace 'plan.md$', 'state.md') } }) -eq 2)
+Check 'state.md edit blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Write'; tool_input = @{ file_path = $stateFile } }) -eq 2)
+Check 'temp .gitignore edit blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Write'; tool_input = @{ file_path = (Join-Path $temp '.gitignore') } }) -eq 2)
+Check 'git add -f temp blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git add -f _devkit-temp/x' } }) -eq 2)
 
 # --- guard: exec mode ---
 $null = DK mode exec
@@ -95,6 +104,9 @@ Check 'session-start injects profile and resets mode' ($o -match 'prod_markers' 
 $null = DK done
 $st = DK status
 Check 'done clears active task' ($st -match 'active_task: none')
+Check 'done keeps temp docs' (Test-Path (Join-Path $temp 'exportar-csv\spec.md'))
+$null = DK clean exportar-csv
+Check 'clean removes temp folder' (-not (Test-Path $temp))
 Pop-Location
 
 # --- installer ---

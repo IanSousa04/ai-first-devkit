@@ -1,6 +1,6 @@
 # devkit CLI. Usage: devkit.ps1 <command> [args]
 # Commands: status | init | set-base | stale | new-task <slug> | use-task <slug> | set <key> <value...>
-#           await <gate> | mode <plan|exec|off> | done | tokens <file...>
+#           await <gate> | mode <plan|exec|off> | done | clean [slug] | tokens <file...>
 param(
     [Parameter(Position = 0)][string]$Command = 'status',
     [Parameter(Position = 1, ValueFromRemainingArguments = $true)][string[]]$Rest
@@ -13,7 +13,7 @@ $ctx = Get-DevkitContext (Get-Location).Path
 if (-not $ctx -and $Command -ne 'tokens') { Write-Output 'repo: none'; exit 1 }
 
 function Need-Task { if (-not $ctx.Task) { Fail 'no active task (use new-task or use-task)' } }
-function State-Path { return (Join-Path $ctx.TaskDir 'state.md') }
+function State-Path { return (Join-Path $ctx.StateDir 'state.md') }
 
 function Get-StaleFiles {
     $map = Join-Path $ctx.Dir 'map.md'
@@ -42,7 +42,7 @@ switch ($Command) {
         Write-Output "mode: $($ctx.Mode)"
         if ($ctx.Task) {
             Write-Output "active_task: $($ctx.Task)"
-            Write-Output "task_dir: $($ctx.TaskDir)"
+            Write-Output "task_dir: $($ctx.TaskDir)  (temporary, git-ignored, never commit)"
             Write-Output '--- state.md'
             Write-Output ($ctx.State.TrimEnd())
         } else { Write-Output 'active_task: none' }
@@ -75,18 +75,33 @@ switch ($Command) {
         if (-not $slug) { Fail 'slug required' }
         if ($slug.Length -gt 50) { $slug = $slug.Substring(0, 50).Trim('-') }
         $final = $slug; $i = 2
-        while (Test-Path -LiteralPath (Join-Path $ctx.Dir ("tasks\" + $final))) { $final = "$slug-$i"; $i++ }
-        $dir = Join-Path $ctx.Dir ("tasks\" + $final)
-        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        while ((Test-Path -LiteralPath (Join-Path $ctx.Dir ("tasks\" + $final))) -or (Test-Path -LiteralPath (Join-Path $ctx.TempRoot $final))) { $final = "$slug-$i"; $i++ }
+        $stateDir = Join-Path $ctx.Dir ("tasks\" + $final)
+        New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
         $state = "slug: $final`ncreated: $(Get-Date -Format 'yyyy-MM-dd')`nstatus: open`ndemand:`ntype:`nsize:`nflags:`nroute:`nstep:`nnext:`nawaiting:`n"
-        Write-Utf8 (Join-Path $dir 'state.md') $state
+        Write-Utf8 (Join-Path $stateDir 'state.md') $state
+        Initialize-TempRoot $ctx
+        $dir = Join-Path $ctx.TempRoot $final
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
         Write-Utf8 (Join-Path $ctx.Dir 'active') $final
         Write-Output "task: $final"
-        Write-Output "task_dir: $dir"
+        Write-Output "task_dir: $dir  (temporary, git-ignored, never commit)"
+    }
+    'clean' {
+        # Deletes the temporary docs folder of a task (default: active task). Run only after the developer agrees.
+        $slug = if ($Rest) { ($Rest -join '-') } else { $ctx.Task }
+        if (-not $slug -or $slug -notmatch '^[a-z0-9-]+$') { Fail 'usage: clean <slug>' }
+        $dir = Join-Path $ctx.TempRoot $slug
+        if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+        $left = @(Get-ChildItem -LiteralPath $ctx.TempRoot -Directory -ErrorAction SilentlyContinue)
+        if ((Test-Path -LiteralPath $ctx.TempRoot) -and $left.Count -eq 0) { Remove-Item -LiteralPath $ctx.TempRoot -Recurse -Force }
+        Write-Output "cleaned: $dir"
     }
     'use-task' {
         $slug = ($Rest -join '-')
         if (-not (Test-Path -LiteralPath (Join-Path $ctx.Dir ("tasks\" + $slug)))) { Fail "task not found: $slug" }
+        Initialize-TempRoot $ctx
+        New-Item -ItemType Directory -Force -Path (Join-Path $ctx.TempRoot $slug) | Out-Null
         Write-Utf8 (Join-Path $ctx.Dir 'active') $slug
         Write-Output "task: $slug"
     }

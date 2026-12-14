@@ -3,7 +3,7 @@
 Toolkit para o **Claude Code** que conduz correções e funcionalidades num repositório em etapas de **planejamento** e **execução**. Ele escolhe só as etapas que cada demanda precisa, guarda uma **memória por projeto fora do repositório** e gasta o mínimo de tokens.
 
 - Conversa com o desenvolvedor sempre em **pt-BR**.
-- Instala só na sua máquina (`~/.claude` e `~/.devkit`). **Nada é gravado nos repositórios dos projetos.**
+- Instala só na sua máquina (`~/.claude` e `~/.devkit`). No repositório do projeto, o devkit só cria a pasta temporária `_devkit-temp/`, que é ignorada pelo git e nunca é commitada.
 - As regras de segurança são aplicadas por hooks, sem depender de o modelo obedecer.
 
 ## Instalação
@@ -68,7 +68,16 @@ Cada etapa declara `MODE: plan` ou `MODE: exec`, e o hook `guard` aplica:
 
 As aprovações são gravadas pelo hook `UserPromptSubmit` **somente** quando você digita `aprovado`. O agente não consegue se autoaprovar.
 
-## Memória por projeto
+## Pasta temporária da demanda (dentro do repositório)
+
+Cada `/dev <demanda>` cria `<repo>/_devkit-temp/<slug>/`. Tudo o que a demanda produz fica ali, fácil de abrir no editor: `idea.md`, `spec.md`, `plan.md`, `test-*.md`, `review.md`, `pr.md` e `prototype/`.
+
+- **Ignorada pelo git sem mexer no projeto:** a pasta tem o próprio `.gitignore` (conteúdo `*`). Ela não aparece no `git status`, e o `.gitignore` do projeto não é alterado.
+- **Temporária:** um `LEIA-ME.md` dentro dela avisa que não deve ser commitada. No fim da demanda, o `/dev` pergunta se pode apagá-la (`DK clean`).
+- **Protegida pelos hooks:** `git add -f` e qualquer `git add` que cite `_devkit-temp` são bloqueados, assim como editar o `.gitignore` dela.
+- No modo plan, essa é a **única** pasta do repositório em que o agente pode escrever.
+
+## Memória por projeto (fora do repositório)
 
 ```
 ~/.devkit/projects/<nome>-<hash>/
@@ -76,7 +85,7 @@ As aprovações são gravadas pelo hook `UserPromptSubmit` **somente** quando vo
   map.md         # área -> arquivos-chave + base_commit
   decisions.md   # decisões aprovadas
   lessons.md     # correções suas, para não repetir erros
-  tasks/<slug>/  # state.md, idea.md, spec.md, plan.md, test-*.md, review.md, pr.md, prototype/
+  tasks/<slug>/state.md  # estado e aprovações (controle; fica fora do repo para não ser editado)
 ```
 
 - O `<hash>` vem do `git remote origin`, então dois clones do mesmo repositório usam a mesma memória.

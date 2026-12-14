@@ -26,7 +26,14 @@ if ($isWrite -and $path -and (Test-Under $path $script:DevkitHome)) {
     $leaf = (Split-Path -Leaf $path).ToLower()
     if ($leaf -in @('state.md', 'mode', 'active')) { Block "$leaf is managed by devkit.ps1 only." }
 }
+$inTemp = $path -and (Test-Under $path $ctx.TempRoot)
+if ($isWrite -and $inTemp -and ((Split-Path -Leaf $path) -eq '.gitignore')) {
+    Block 'The .gitignore of the temporary devkit folder keeps it out of git; it must not change.'
+}
 if ($cmd) {
+    if ($cmd -match '(?i)\bgit\s+add\b' -and ($cmd -match '(?i)(\s-f\b|--force\b)' -or $cmd -match [regex]::Escape($script:TempName))) {
+        Block 'The temporary devkit folder must never be committed; git add -f is not allowed.'
+    }
     if ($cmd -match '(?i)\bgit\s+push\b[^\r\n;|&]*\s(--force(-with-lease)?\b|-f\b)') { Block 'Force push is never allowed.' }
     if ($cmd -match '(?i)approved_') { Block 'Approvals are recorded only when the developer types "aprovado".' }
     foreach ($m in (Get-List $prof 'prod_markers')) {
@@ -36,8 +43,8 @@ if ($cmd) {
 
 # --- MODE: plan ---
 if ($ctx.Mode -eq 'plan') {
-    if ($isWrite -and (-not $path -or (Test-Under $path $ctx.Root))) {
-        Block 'MODE: PLAN is read-only for project files. Write only to the task folder.'
+    if ($isWrite -and (-not $path -or ((Test-Under $path $ctx.Root) -and -not $inTemp))) {
+        Block "MODE: PLAN is read-only for project files. Write only to the task folder ($($script:TempName)/<slug>/)."
     }
     if ($cmd) {
         if ($cmd -match '(?i)\bgit\s+(commit|push|merge|rebase|reset|checkout|switch|stash|apply|am|cherry-pick|revert|tag|add|rm|mv|restore|clean)\b') {

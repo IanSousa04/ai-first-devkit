@@ -8,7 +8,7 @@ argument-hint: "<demanda> | continuar | init | status"
 # devkit router
 
 DK = `powershell -NoProfile -ExecutionPolicy Bypass -File "{{DEVKIT}}"`
-TASK = task_dir from `DK status`.
+TASK = task_dir from `DK status` = `<repo>/_devkit-temp/<slug>/`: ALL task docs, scratch files and prototype go there. Temporary; git-ignored by its own .gitignore. Never commit it, never `git add -f`, never edit its .gitignore. Control state (state.md) stays outside the repo.
 Step files: `steps/<name>.md` in this skill's base dir. Read ONLY the step being run.
 
 ## Global rules
@@ -54,4 +54,5 @@ Step files: `steps/<name>.md` in this skill's base dir. Read ONLY the step being
 ## Task end (after pr step, or dev says to end)
 1. Propose in pt-BR (≤8 lines) what to add to lessons.md / decisions.md / profile.md (from $TASK/notes.md and dev corrections). Write only what dev confirms, in English, short.
 2. `DK done`.
+3. Ask dev (pt-BR, 1 line) whether to delete the temporary folder $TASK. Only on yes: `DK clean <slug>`.
 Dev corrections during a task → append to $TASK/notes.md immediately.

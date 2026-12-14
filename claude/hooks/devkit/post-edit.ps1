@@ -8,7 +8,7 @@ $ctx = Get-DevkitContext $cwd
 if (-not $ctx -or -not $ctx.Exists) { exit 0 }
 
 $path = [string]$in.tool_input.file_path
-if (-not $path -or -not (Test-Under $path $ctx.Root)) { exit 0 }
+if (-not $path -or -not (Test-Under $path $ctx.Root) -or (Test-Under $path $ctx.TempRoot)) { exit 0 }
 $prof = Read-Utf8 (Join-Path $ctx.Dir 'profile.md')
 $tpl = Get-KV $prof 'lint_file'
 if (-not $tpl -or $tpl -eq 'none') { exit 0 }
