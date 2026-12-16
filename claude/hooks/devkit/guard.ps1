@@ -32,8 +32,13 @@ if ($isWrite -and $path -and (Test-Under $path (Join-Path $ctx.Root '.git'))) {
 }
 if ($cmd) {
     $tempExists = Test-Path -LiteralPath $ctx.TempRoot
-    if ($cmd -match '(?i)\bgit\s+add\b' -and ($cmd -match '(?i)(\s-f\b|--force\b)' -or $cmd -match [regex]::Escape($script:TempName))) {
-        Block 'The temporary devkit folder must never be committed; git add -f is not allowed.'
+    # Only the arguments of each `git add` count: `git commit -F msg.txt` or a pattern mentioned
+    # elsewhere in the same command line is not a forced add. Git flags are case-sensitive.
+    foreach ($add in [regex]::Matches($cmd, '(?i)\bgit\s+add\b[^\r\n;|&]*')) {
+        $addArgs = $add.Value
+        if ($addArgs -cmatch '(^|\s)(-[A-Za-z]*f[A-Za-z]*|--force)(?=\s|$)' -or $addArgs -match [regex]::Escape($script:TempName)) {
+            Block 'The temporary devkit folder must never be committed; git add -f is not allowed.'
+        }
     }
     if ($tempExists -and $cmd -match '(?i)\bgit\s+add\s+([^\r\n;|&]*\s)?(\.|-A|--all|\*)(\s|$|;|&|\|)') {
         Block "Broad git add would stage $($script:TempName)/. Add explicit files (changes.md list)."

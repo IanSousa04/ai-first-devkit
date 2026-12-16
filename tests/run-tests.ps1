@@ -106,6 +106,12 @@ Check 'force push blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'
 Set-Content -Path (Join-Path $env:DEVKIT_HOME "projects\$id1\profile.md") -Value "name: demo`nprod_markers: prod-db.acme.com, PROD_DATABASE_URL"
 Check 'prod marker blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'psql -h prod-db.acme.com' } }) -eq 2)
 Check 'off: normal command allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git status' } }) -eq 0)
+Check 'git add -f blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git add -f src/a.ts' } }) -eq 2)
+Check 'git add combined -Af blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git status && git add -Af src' } }) -eq 2)
+Check 'git add --force blocked' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'PowerShell'; tool_input = @{ command = 'git add --force src/a.ts' } }) -eq 2)
+Check 'git add then commit -F allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git add src/a.ts && git commit -F msg.txt' } }) -eq 0)
+Check 'git add text inside a search allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'grep -rn "git add -f" docs' } }) -eq 0)
+Check 'temp name outside git add allowed' ((Hook 'guard.ps1' @{ cwd = $proj; tool_name = 'Bash'; tool_input = @{ command = 'git add src/a.ts; ls _devkit-temp' } }) -eq 0)
 Check 'non-devkit repo ignored' ((Hook 'guard.ps1' @{ cwd = $tmp; tool_name = 'Bash'; tool_input = @{ command = 'git push -f' } }) -eq 0)
 
 # --- session start ---
